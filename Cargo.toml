@@ -2,7 +2,8 @@
 resolver = "3"
 members = [
     "crates/rofi-search",
-    "crates/brightness-control"
+    "crates/brightness-control",
+    "crates/remind"
 ]
 
 [workspace.package]
