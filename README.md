@@ -1,18 +1,207 @@
 # HyprTools
 
-**A collection of lightweight Linux desktop utilities written in Rust, designed primarily for Hyprland workflows.**
+**A collection of lightweight Linux desktop utilities written in Rust for Hyprland and Wayland workflows.**
 
-HyprTools is a collection of small, independent applications that replace selected shell scripts with Rust implementations.
+HyprTools is a Cargo workspace containing small, independent utilities that replace common desktop shell scripts with Rust implementations.
 
-The goal is to build practical desktop utilities with minimal dependencies, predictable behavior, and maintainable code.
+## Tools
 
-## Features
+| Tool | Binary | Description |
+| --- | --- | --- |
+| Rofi Search | `rofi-search` | Search the web or open URLs and IP addresses through Rofi. |
+| Brightness Control | `brightness-control` | Adjust display brightness gradually through Rofi. |
+| Remind | `remind`, `remind-daemon` | Add, list, and remove reminders with desktop notifications. |
 
-- Lightweight standalone Rust applications.
-- Integration with existing Linux desktop tools.
-- Rofi-based user interfaces.
-- Error handling and automated tests.
-- Automated CI and GitHub Releases.
+## Requirements
+
+- Linux
+- Rust and Cargo
+- Rofi for the Rofi-based tools
+- `brightnessctl` for brightness control
+- `notify-send` for Remind notifications
+- `systemd --user` for running the Remind daemon as a service
+
+## Installation
+
+### Build from Source
+
+```bash
+git clone https://github.com/dex0o0/hyprtools.git
+cd hyprtools
+cargo build --release --workspace
+```
+
+Built binaries are placed in `target/release/`:
+
+```text
+rofi-search
+brightness-control
+remind
+remind-daemon
+```
+
+Copy the tools you need to a directory in your `PATH`:
+
+```bash
+mkdir -p ~/.local/bin
+cp target/release/{rofi-search,brightness-control,remind,remind-daemon} ~/.local/bin/
+```
+
+Prebuilt Linux binaries are also available from [GitHub Releases](https://github.com/dex0o0/hyprtools/releases).
+
+### Install Remind with systemd
+
+The repository includes an installer that builds Remind, installs both binaries, and enables a user-level systemd service:
+
+```bash
+chmod +x remind_install.sh
+./remind_install.sh
+```
+
+The daemon runs every five seconds and sends due reminders with `notify-send`.
+
+To manage the service manually:
+
+```bash
+systemctl --user status remind.service
+systemctl --user restart remind.service
+systemctl --user stop remind.service
+```
+
+## Rofi Search
+
+`rofi-search` uses Rofi as an input interface and can:
+
+- Run a web search with the configured search engine.
+- Open HTTP and HTTPS URLs directly.
+- Recognize domain names and IPv4 addresses.
+- Encode queries containing special characters or Unicode text.
+- Ignore empty input and cancelled Rofi sessions.
+
+### Configuration
+
+Create or update:
+
+```text
+~/.config/hypr/UserConfigs/user-defaults.lua
+```
+
+Set `search_engine` to a URL containing `{}`:
+
+```lua
+search_engine = "https://www.google.com/search?q={}"
+```
+
+Example alternative:
+
+```lua
+search_engine = "https://duckduckgo.com/?q={}"
+```
+
+A matching Rofi theme is included at:
+
+```text
+rofi-themes/config-search.rasi
+```
+
+Install it with:
+
+```bash
+mkdir -p ~/.config/rofi
+cp rofi-themes/config-search.rasi ~/.config/rofi/config-search.rasi
+```
+
+Run it with:
+
+```bash
+rofi-search
+```
+
+Example inputs:
+
+| Input | Result |
+| --- | --- |
+| `rust programming` | Search with the configured engine |
+| `github.com` | Open GitHub |
+| `https://crates.io` | Open a full URL |
+| `192.168.1.1` | Open an IPv4 address |
+
+## Brightness Control
+
+`brightness-control` opens Rofi and asks for a brightness percentage from `0` to `100`. It reads the current and maximum brightness through `brightnessctl` and gradually moves toward the requested level.
+
+Install the included theme:
+
+```bash
+mkdir -p ~/.config/rofi
+cp rofi-themes/config-brightness.rasi ~/.config/rofi/config-brightness.rasi
+```
+
+Run:
+
+```bash
+brightness-control
+```
+
+Example Rofi input:
+
+```text
+50
+```
+
+The tool does not accept the brightness percentage as a command-line argument.
+
+## Remind
+
+`remind` stores reminders as JSON in:
+
+```text
+~/.config/remind/reminders.json
+```
+
+It supports absolute and relative scheduling.
+
+### Add a Reminder
+
+At an absolute local date and time:
+
+```bash
+remind add "Submit the report" --at "2026-12-01 09:30"
+```
+
+Relative to the current time:
+
+```bash
+remind add "Stretch" --in 15m
+remind add "Call home" --in 2h
+remind add "Back up files" --in 1d
+```
+
+Supported relative units include seconds, minutes, hours, days, and weeks.
+
+### List Reminders
+
+```bash
+remind ls
+```
+
+The list shows the reminder UUID, status, scheduled time, and message.
+
+### Remove Reminders
+
+Remove by UUID:
+
+```bash
+remind rm "<reminder-uuid>"
+```
+
+Or remove by exact message text:
+
+```bash
+remind rm "Stretch"
+```
+
+Reminder statuses are `Pending`, `Triggered`, and `Complete`.
 
 ## Project Structure
 
@@ -22,364 +211,96 @@ hyprtools/
 ├── Cargo.lock
 ├── README.md
 ├── LICENSE
+├── remind_install.sh
 ├── crates/
 │   ├── rofi-search/
 │   │   ├── Cargo.toml
-│   │   └── src/
-│   │       └── main.rs
-│   └── brightness-control/
+│   │   └── src/main.rs
+│   ├── brightness-control/
+│   │   ├── Cargo.toml
+│   │   └── src/main.rs
+│   └── remind/
 │       ├── Cargo.toml
 │       └── src/
-│           └── main.rs
+│           ├── main.rs
+│           ├── lib.rs
+│           ├── reminder.rs
+│           ├── scheduler.rs
+│           ├── storage.rs
+│           └── bin/remind-daemon.rs
 ├── rofi-themes/
 │   ├── config-search.rasi
 │   └── config-brightness.rasi
-└── .github/
-    └── workflows/
-        └── release.yml
+└── .github/workflows/
+    └── release.yml
 ```
-
-Each application is maintained as an independent crate inside a shared Cargo workspace.
-
-## Available Tools
-
-| Tool                 | Description                                                       | Status      |
-| -------------------- | ----------------------------------------------------------------- | ----------- |
-| `rofi-search`        | Search the web or open URLs directly through Rofi.                | Implemented |
-| `brightness-control` | Gradually adjust display brightness using Rofi and brightnessctl. | Implemented |
-| `volume-control`     | Audio volume management.                                          | Planned     |
-
-## Requirements
-
-- Linux
-- Rust and Cargo (only required when building from source)
-- Rofi
-- XDG utilities where required
-- Hyprland configuration for `rofi-search`
-- `brightnessctl` for `brightness-control`
-
-## Installation
-
-### Download a Release
-
-Prebuilt binaries are available on the [GitHub Releases](https://github.com/dex0o0/hyprtools/releases) page.
-
-Download the appropriate binary and make it executable:
-
-```bash
-chmod +x rofi-search-linux-x86_64-gnu
-chmod +x brightness-control-linux-x86_64-gnu
-```
-
-You can then move the binaries to a directory in your `PATH`, for example:
-
-```bash
-mkdir -p ~/.local/bin
-
-mv rofi-search-linux-x86_64-gnu ~/.local/bin/rofi-search
-mv brightness-control-linux-x86_64-gnu ~/.local/bin/brightness-control
-```
-
-### Build from Source
-
-Clone the repository:
-
-```bash
-git clone https://github.com/dex0o0/hyprtools.git
-cd hyprtools
-```
-
-Build the entire workspace:
-
-```bash
-cargo build --release --workspace
-```
-
-The binaries will be available in:
-
-```text
-target/release/
-```
-
-## Tools Documentation
-
-### 1. Rofi Search
-
-A simple web search utility that uses Rofi as its input interface.
-
-**Features:**
-
-- Search the web using your configured search engine.
-- Open HTTP and HTTPS URLs directly.
-- Automatically recognize domain names and IP addresses.
-- Encode search queries, including special characters and Persian text.
-- Ignore empty input and handle cancelled Rofi sessions.
-
-#### Configuration
-
-The application reads the search engine URL from:
-
-```text
-~/.config/hypr/UserConfigs/user-defaults.lua
-```
-
-Add a `search_engine` setting containing the `{}` placeholder:
-
-```lua
-search_engine = "https://www.google.com/search?q={}"
-```
-
-You can use other search engines as well:
-
-```lua
-search_engine = "https://duckduckgo.com/?q={}"
-```
-
-#### Rofi Theme
-
-The repository includes a Rofi theme:
-
-```text
-rofi-themes/config-search.rasi
-```
-
-Copy it to the expected configuration location:
-
-```bash
-mkdir -p ~/.config/rofi
-
-cp rofi-themes/config-search.rasi \
-   ~/.config/rofi/config-search.rasi
-```
-
-#### Usage
-
-Run the application:
-
-```bash
-rofi-search
-```
-
-Or, when building from source:
-
-```bash
-cargo run --release -p rofi-search
-```
-
-Type a search query or website address into the Rofi input field.
-
-Examples:
-
-| Input               | Behavior                             |
-| ------------------- | ------------------------------------ |
-| `rust programming`  | Search the configured search engine. |
-| `github.com`        | Open GitHub directly.                |
-| `https://crates.io` | Open crates.io directly.             |
-| `192.168.1.1`       | Open the IP address directly.        |
-
-### 2. Brightness Control
-
-A brightness management utility that uses Rofi for input and `brightnessctl` to control display brightness.
-
-**Features:**
-
-- Interactive brightness input through Rofi.
-- Accepts percentage values from 0 to 100.
-- Reads current and maximum brightness.
-- Gradually adjusts brightness instead of changing it instantly.
-- Handles invalid input and command failures.
-
-#### Dependencies
-
-- `rofi`
-- `brightnessctl`
-
-#### Rofi Theme
-
-The repository includes a dedicated theme:
-
-```text
-rofi-themes/config-brightness.rasi
-```
-
-Install it:
-
-```bash
-mkdir -p ~/.config/rofi
-
-cp rofi-themes/config-brightness.rasi \
-   ~/.config/rofi/config-brightness.rasi
-```
-
-#### Usage
-
-Run the application:
-
-```bash
-brightness-control
-```
-
-Or, when building from source:
-
-```bash
-cargo run --release -p brightness-control
-```
-
-Rofi will open an input field. Enter a brightness percentage between `0` and `100`.
-
-For example:
-
-```text
-50
-```
-
-The application will gradually adjust the display brightness to the requested level.
-
-**Note:** This tool does not accept brightness percentages as command-line arguments. The input is collected through Rofi.
 
 ## Development
 
-HyprTools uses a Cargo workspace, allowing individual applications to be developed and built independently.
-
-### Build Individual Tools
+Build an individual tool:
 
 ```bash
 cargo build --release -p rofi-search
 cargo build --release -p brightness-control
+cargo build --release -p remind --bins
 ```
 
-### Build Everything
+Build the complete workspace:
 
 ```bash
 cargo build --release --workspace
 ```
 
-### Run Tests
+Run all tests:
 
 ```bash
 cargo test --workspace
 ```
 
-### Check Formatting
+Check formatting:
 
 ```bash
 cargo fmt --all -- --check
 ```
 
-### Run Clippy
+Run Clippy:
 
 ```bash
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-## Continuous Integration
+## CI and Releases
 
-The project uses GitHub Actions to automatically validate changes.
+GitHub Actions runs formatting, Clippy, and workspace tests on pushes to `master` and pull requests targeting `master`.
 
-The workflow runs on pushes to `master` and pull requests targeting `master`.
+Creating a `v*.*.*` tag triggers a release build. The workflow publishes:
 
-The CI pipeline performs:
+- `rofi-search-linux-x86_64-gnu`
+- `brightness-control-linux-x86_64-gnu`
+- `remind-linux-x86_64-gnu`
+- `remind-daemon-linux-x86_64-gnu`
 
-1. Rust toolchain setup.
-2. Formatting checks.
-3. Clippy analysis.
-4. Workspace tests.
-
-All checks must pass before the release job can run.
-
-## Releases
-
-HyprTools uses Git tags to trigger automated releases.
-
-To publish a new version:
+Example:
 
 ```bash
-git tag v0.3.0
+git tag v0.2.0
 git push origin master
-git push origin v0.3.0
+git push origin v0.2.0
 ```
-
-GitHub Actions will:
-
-1. Run formatting checks.
-2. Run Clippy.
-3. Execute workspace tests.
-4. Build release binaries.
-5. Strip the binaries.
-6. Publish them as GitHub Release assets.
-
-Current release targets:
-
-| Binary                                | Target           |
-| ------------------------------------- | ---------------- |
-| `rofi-search-linux-x86_64-gnu`        | Linux x86_64 GNU |
-| `brightness-control-linux-x86_64-gnu` | Linux x86_64 GNU |
-
-These binaries are built on Ubuntu 24.04 using the default GNU toolchain.
 
 ## Roadmap
 
-### Core
-
-- [x] Initialize the repository.
-- [x] Set up the Cargo workspace.
-- [x] Implement automated formatting checks.
-- [x] Configure Clippy.
-- [x] Add workspace tests.
-- [ ] Establish consistent project conventions.
-
-### Rofi Search
-
-- [x] Read search engine configuration from Hyprland settings.
-- [x] Implement Rofi-based search.
-- [x] Detect and open URLs directly.
-- [x] Support URL encoding.
-- [x] Add unit tests.
-- [ ] Improve configuration parsing.
-- [ ] Support additional search engine options.
-
-### Brightness Control
-
-- [x] Implement Rofi-based percentage input.
-- [x] Read current and maximum brightness.
-- [x] Implement gradual brightness transitions.
-- [x] Handle invalid input and command failures.
-- [x] Add unit tests.
+- [ ] Add volume control.
+- [ ] Improve search-engine configuration parsing.
 - [ ] Support additional brightness backends.
-
-### Additional Utilities
-
-- [ ] Implement volume control.
-- [ ] Identify more useful shell scripts to rewrite in Rust.
-- [ ] Add additional Hyprland workflow utilities.
-
-### Build and Distribution
-
-- [x] Automate CI with GitHub Actions.
-- [x] Build Linux x86_64 release binaries.
-- [x] Publish binaries through GitHub Releases.
-- [ ] Add AArch64 Linux builds.
-- [ ] Provide an installation script.
-- [ ] Improve installation and upgrade documentation.
-
-## Design Philosophy
-
-**Simplicity:** Each utility should solve a specific problem without unnecessary complexity.
-
-**Reliability:** Applications should handle errors explicitly and behave predictably.
-
-**Maintainability:** Code should remain easy to understand, test, and extend.
-
-**Independence:** Each tool should work independently without requiring the entire collection.
-
-**Practicality:** Features should improve real desktop workflows.
+- [ ] Add AArch64 Linux release builds.
+- [ ] Improve Remind notification handling.
+- [ ] Add additional Hyprland and Wayland utilities.
 
 ## Contributing
 
-Contributions, bug reports, and feature suggestions are welcome.
-
-If you have an idea for a useful Linux desktop utility or want to improve an existing tool, feel free to open an issue or submit a pull request.
+Bug reports, feature suggestions, and pull requests are welcome. Open an issue or submit a focused change through a pull request.
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
