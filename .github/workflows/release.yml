@@ -70,8 +70,13 @@ jobs:
           cp target/release/brightness-control \
              dist/brightness-control-linux-x86_64-gnu
 
-          strip dist/rofi-search-linux-x86_64-gnu
-          strip dist/brightness-control-linux-x86_64-gnu
+          cp target/release/remind \
+             dist/remind-linux-x86_64-gnu
+
+          cp target/release/remind-daemon \
+             dist/remind-daemon-linux-x86_64-gnu
+
+          strip dist/*
 
       - name: Verify binaries
         run: |
@@ -90,3 +95,5 @@ jobs:
           files: |
             dist/rofi-search-linux-x86_64-gnu
             dist/brightness-control-linux-x86_64-gnu
+            dist/remind-linux-x86_64-gnu
+            dist/remind-daemon-linux-x86_64-gnu
