@@ -1,22 +1,56 @@
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
-
-APP_NAME="remind"
-BIN_DIR="${HOME}/.local/bin"
-SERVICE_DIR="${HOME}/.config/systemd/user"
-
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+BIN_DIR="$HOME/.local/bin"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 
+SERVICE_DIR="$CONFIG_DIR/systemd/user"
+HYPR_SCRIPT_DIR="$CONFIG_DIR/hypr/scripts"
+ROFI_DIR="$CONFIG_DIR/rofi"
+
+# --------------------------------------------------
 # Check dependencies
-for cmd in cargo systemctl install; do
+# --------------------------------------------------
+
+echo "[1/6] Checking dependencies..."
+
+for cmd in cargo systemctl install find; do
   if ! command -v "$cmd" &>/dev/null; then
     echo "Error: $cmd is not installed."
     exit 1
   fi
 done
 
-echo "[1/5] Building binaries..."
+# --------------------------------------------------
+# Locate Rofi script
+# --------------------------------------------------
+
+echo "[2/6] Locating Rofi script..."
+
+SCRIPT_DIR="$(find "$ROOT_DIR/crates/remind/scripts" \
+  -type f \
+  -name "remind-rofi.sh" \
+  -printf '%h\n' \
+  -quit)"
+
+if [[ -z "$SCRIPT_DIR" || ! -f "$SCRIPT_DIR/remind-rofi.sh" ]]; then
+  echo "Error: remind-rofi.sh not found."
+  exit 1
+fi
+
+THEME_SOURCE="$ROOT_DIR/crates/remind/assets/remind.rasi"
+
+if [[ ! -f "$THEME_SOURCE" ]]; then
+  echo "Error: remind.rasi not found."
+  exit 1
+fi
+
+# --------------------------------------------------
+# Build
+# --------------------------------------------------
+
+echo "[3/6] Building binaries..."
 
 cargo build \
   --release \
@@ -24,9 +58,11 @@ cargo build \
   -p remind \
   --bins
 
-echo "[2/5] Installing binaries..."
+# --------------------------------------------------
+# Install binaries
+# --------------------------------------------------
 
-mkdir -p "$BIN_DIR"
+echo "[4/6] Installing binaries..."
 
 install -Dm755 \
   "$ROOT_DIR/target/release/remind" \
@@ -36,9 +72,27 @@ install -Dm755 \
   "$ROOT_DIR/target/release/remind-daemon" \
   "$BIN_DIR/remind-daemon"
 
-echo "[3/5] Creating systemd service..."
+# --------------------------------------------------
+# Install Rofi interface
+# --------------------------------------------------
 
-mkdir -p "$SERVICE_DIR"
+echo "[5/6] Installing Rofi interface..."
+
+install -Dm755 \
+  "$SCRIPT_DIR/remind-rofi.sh" \
+  "$HYPR_SCRIPT_DIR/remind-rofi.sh"
+
+install -Dm644 \
+  "$THEME_SOURCE" \
+  "$ROFI_DIR/remind.rasi"
+
+# --------------------------------------------------
+# Setup systemd service
+# --------------------------------------------------
+
+echo "[6/6] Setting up systemd service..."
+
+install -d "$SERVICE_DIR"
 
 cat >"$SERVICE_DIR/remind.service" <<'EOF'
 [Unit]
@@ -55,21 +109,22 @@ RestartSec=5
 WantedBy=default.target
 EOF
 
-echo "[4/5] Reloading systemd..."
-
 systemctl --user daemon-reload
-
-echo "[5/5] Enabling and starting daemon..."
-
 systemctl --user enable --now remind.service
-systemctl --user restart remind.service
+
+# --------------------------------------------------
+# Finished
+# --------------------------------------------------
 
 echo
 echo "Remind installed successfully!"
 echo
-echo "Binaries:"
-echo "  remind"
-echo "  remind-daemon"
+echo "Installed files:"
+echo "  $BIN_DIR/remind"
+echo "  $BIN_DIR/remind-daemon"
+echo "  $HYPR_SCRIPT_DIR/remind-rofi.sh"
+echo "  $ROFI_DIR/remind.rasi"
 echo
 echo "Service status:"
-systemctl --user status remind.service --no-pager
+
+systemctl --user status remind.service --no-pager || true
