@@ -174,19 +174,19 @@ The menu lets you add a reminder (after a duration or at a specific date and tim
 
 #### Add a Hyprland keyboard shortcut
 
-The installer does **not** create a keybinding automatically. Add a bind to your Hyprland configuration (commonly `~/.config/hypr/hyprland.conf`) to launch the Rofi menu. For example, to open it with **Super + R**, add:
+The installer does **not** create a keybinding automatically. If your Hyprland setup uses the `hl.bind` Lua API, add a bind in your Hyprland Lua configuration to launch the Rofi menu. For example, to open it with **Super + R**:
 
-```ini
-bind = $mainMod, R, exec, ~/.config/hypr/scripts/remind-rofi.sh
+```lua
+hl.bind(
+    mainMod .. " + R",
+    hl.dsp.exec_cmd("~/.config/hypr/scripts/remind-rofi.sh"),
+    {
+        description = "Open Remind Menu"
+    }
+)
 ```
 
-If your configuration does not define `$mainMod`, use `SUPER` directly:
-
-```ini
-bind = SUPER, R, exec, ~/.config/hypr/scripts/remind-rofi.sh
-```
-
-Choose a key combination that does not conflict with another bind in your config, then reload Hyprland or log out and back in for the change to take effect. Change `R` to another key if you prefer a different shortcut.
+Change `R` to another key if you prefer a different shortcut, and make sure the combination does not conflict with another bind. Reload Hyprland or restart your session for the change to take effect.
 
 ### Add a Reminder
 
