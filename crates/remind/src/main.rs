@@ -73,7 +73,10 @@ pub enum Commands {
         at: Option<String>,
     },
     #[command(name = "ls", about = "list all reminder")]
-    List,
+    List {
+        #[arg(long)]
+        json: bool,
+    },
     #[command(name = "rm", about = "remove a reminder")]
     Remove { identifier: String },
 }
@@ -96,10 +99,12 @@ fn main() -> anyhow::Result<()> {
 
             println!("Reminder added successfully!");
         }
-        Commands::List => {
+        Commands::List { json } => {
             let reminders = load_reminders()?;
 
-            if reminders.is_empty() {
+            if json {
+                println!("{}", serde_json::to_string_pretty(&reminders)?);
+            } else if reminders.is_empty() {
                 println!("No reminders found.");
             } else {
                 println!(
