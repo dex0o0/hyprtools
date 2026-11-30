@@ -1,0 +1,12 @@
+[Unit]
+Description=Remind Notification Daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/remind-daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
