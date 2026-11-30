@@ -6,18 +6,19 @@ HyprTools is a Cargo workspace containing small, independent utilities that repl
 
 ## Tools
 
-| Tool | Binary | Description |
+| Tool | Binary / Script | Description |
 | --- | --- | --- |
 | Rofi Search | `rofi-search` | Search the web or open URLs and IP addresses through Rofi. |
 | Brightness Control | `brightness-control` | Adjust display brightness gradually through Rofi. |
-| Remind | `remind`, `remind-daemon` | Add, list, and remove reminders with desktop notifications. |
+| Remind | `remind`, `remind-daemon`, `remind-rofi.sh` | Add, list, and remove reminders with a Rofi interface and desktop notifications. |
 
 ## Requirements
 
 - Linux
-- Rust and Cargo
+- Rust and Cargo (to build from source or use the Remind installer)
 - Rofi for the Rofi-based tools
 - `brightnessctl` for brightness control
+- `jq` for the Remind Rofi interface
 - `notify-send` for Remind notifications
 - `systemd --user` for running the Remind daemon as a service
 
@@ -51,14 +52,14 @@ Prebuilt Linux binaries are also available from [GitHub Releases](https://github
 
 ### Install Remind with systemd
 
-The repository includes an installer that builds Remind, installs both binaries, and enables a user-level systemd service:
+The repository includes an installer that builds Remind, installs its binaries, Rofi script and theme, and enables a user-level systemd service:
 
 ```bash
 chmod +x remind_install.sh
 ./remind_install.sh
 ```
 
-The daemon runs every five seconds and sends due reminders with `notify-send`.
+The installer places the script at `~/.config/hypr/scripts/remind-rofi.sh` and the theme at `~/.config/rofi/remind.rasi` (using `$XDG_CONFIG_HOME` if set). The daemon runs every five seconds and sends due reminders with `notify-send`.
 
 To manage the service manually:
 
@@ -159,7 +160,33 @@ The tool does not accept the brightness percentage as a command-line argument.
 ~/.config/remind/reminders.json
 ```
 
-It supports absolute and relative scheduling.
+It supports absolute and relative scheduling. The `remind-rofi.sh` script provides a graphical menu to add, list, and remove reminders.
+
+### Use the Rofi interface
+
+Run the script directly:
+
+```bash
+~/.config/hypr/scripts/remind-rofi.sh
+```
+
+The menu lets you add a reminder (after a duration or at a specific date and time), list reminders, or remove one. The installer copies the script and its Rofi theme into the locations above. If you installed the binaries manually, make sure `remind` is available at `~/.local/bin/remind`, and install the dependencies `rofi`, `jq`, and `notify-send`.
+
+#### Add a Hyprland keyboard shortcut
+
+The installer does **not** create a keybinding automatically. Add a bind to your Hyprland configuration (commonly `~/.config/hypr/hyprland.conf`) to launch the Rofi menu. For example, to open it with **Super + R**, add:
+
+```ini
+bind = $mainMod, R, exec, ~/.config/hypr/scripts/remind-rofi.sh
+```
+
+If your configuration does not define `$mainMod`, use `SUPER` directly:
+
+```ini
+bind = SUPER, R, exec, ~/.config/hypr/scripts/remind-rofi.sh
+```
+
+Choose a key combination that does not conflict with another bind in your config, then reload Hyprland or log out and back in for the change to take effect. Change `R` to another key if you prefer a different shortcut.
 
 ### Add a Reminder
 
@@ -221,6 +248,8 @@ hyprtools/
 │   │   └── src/main.rs
 │   └── remind/
 │       ├── Cargo.toml
+│       ├── assets/remind.rasi
+│       ├── scripts/remind-rofi.sh
 │       └── src/
 │           ├── main.rs
 │           ├── lib.rs
