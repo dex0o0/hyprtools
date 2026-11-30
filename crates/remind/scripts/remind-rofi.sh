@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 
-REMIND="/home/dex/.local/bin/remind"
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-THEME="$SCRIPT_DIR/../assets/remind.rasi"
+REMIND="$HOME/.local/bin/remind"
+THEME="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/remind.rasi"
 
 list_reminders() {
   local reminders
