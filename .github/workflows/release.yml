@@ -1,3 +1,4 @@
+
 name: HyprTools CI and Release
 
 on:
@@ -32,10 +33,10 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Run tests
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
 
   release:
     name: Build and Publish Release
@@ -60,32 +61,181 @@ jobs:
             --locked \
             --workspace
 
-      - name: Prepare release binaries
+      - name: Prepare release directory
+        shell: bash
         run: |
-          mkdir -p dist
+          set -Eeuo pipefail
 
-          cp target/release/rofi-search \
-             dist/rofi-search-linux-x86_64-gnu
+          VERSION="${GITHUB_REF_NAME#v}"
+          PACKAGE_NAME="hyprtools-${VERSION}-x86_64-linux-gnu"
 
-          cp target/release/brightness-control \
-             dist/brightness-control-linux-x86_64-gnu
+          mkdir -p "dist/${PACKAGE_NAME}/bin"
+          mkdir -p "dist/${PACKAGE_NAME}/share/hyprtools/rofi-themes"
+          mkdir -p "dist/${PACKAGE_NAME}/share/hyprtools/remind"
+          mkdir -p "dist/${PACKAGE_NAME}/share/hyprtools/systemd"
 
-          cp target/release/remind \
-             dist/remind-linux-x86_64-gnu
+          echo "PACKAGE_NAME=${PACKAGE_NAME}" >> "$GITHUB_ENV"
 
-          cp target/release/remind-daemon \
-             dist/remind-daemon-linux-x86_64-gnu
-
-          strip dist/*
-
-      - name: Verify binaries
+      - name: Copy binaries
+        shell: bash
         run: |
-          for binary in dist/*; do
-            file "$binary"
-            test -x "$binary"
+          set -Eeuo pipefail
+
+          PACKAGE="dist/${PACKAGE_NAME}"
+
+          for binary in \
+            rofi-search \
+            brightness-control \
+            remind \
+            remind-daemon
+          do
+            install -Dm755 \
+              "target/release/${binary}" \
+              "${PACKAGE}/bin/${binary}"
+
+            install -Dm755 \
+              "target/release/${binary}" \
+              "dist/${binary}-linux-x86_64-gnu"
           done
 
-          echo "All release binaries are ready."
+          strip "${PACKAGE}"/bin/*
+
+          for binary in dist/*-linux-x86_64-gnu; do
+            strip "$binary"
+          done
+
+      - name: Copy assets
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          PACKAGE="dist/${PACKAGE_NAME}"
+          SHARE="${PACKAGE}/share/hyprtools"
+
+          install -Dm644 \
+            rofi-themes/config-search.rasi \
+            "${SHARE}/rofi-themes/config-search.rasi"
+
+          install -Dm644 \
+            rofi-themes/config-brightness.rasi \
+            "${SHARE}/rofi-themes/config-brightness.rasi"
+
+          install -Dm755 \
+            crates/remind/scripts/remind-rofi.sh \
+            "${SHARE}/remind/remind-rofi.sh"
+
+          install -Dm644 \
+            crates/remind/assets/remind.rasi \
+            "${SHARE}/remind/remind.rasi"
+
+          install -Dm644 \
+            packaging/remind.service \
+            "${SHARE}/systemd/remind.service"
+
+      - name: Include installer
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          PACKAGE="dist/${PACKAGE_NAME}"
+
+          install -Dm755 \
+            packaging/install.sh \
+            "${PACKAGE}/install.sh"
+
+      - name: Generate manifest
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          PACKAGE="dist/${PACKAGE_NAME}"
+
+          cat > "${PACKAGE}/manifest.txt" <<EOF
+          HyprTools ${GITHUB_REF_NAME}
+
+          Architecture: x86_64
+          Platform: Linux GNU
+
+          Binaries:
+            - rofi-search
+            - brightness-control
+            - remind
+            - remind-daemon
+
+          Assets:
+            - Rofi themes
+            - Remind Rofi interface
+            - Remind Rofi theme
+            - Remind systemd service
+
+          Installer:
+            - install.sh
+          EOF
+
+      - name: Verify package
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          PACKAGE="dist/${PACKAGE_NAME}"
+
+          test -x "${PACKAGE}/install.sh"
+
+          for binary in \
+            rofi-search \
+            brightness-control \
+            remind \
+            remind-daemon
+          do
+            test -x "${PACKAGE}/bin/${binary}"
+            file "${PACKAGE}/bin/${binary}"
+          done
+
+          test -f "${PACKAGE}/share/hyprtools/rofi-themes/config-search.rasi"
+          test -f "${PACKAGE}/share/hyprtools/rofi-themes/config-brightness.rasi"
+          test -f "${PACKAGE}/share/hyprtools/remind/remind-rofi.sh"
+          test -f "${PACKAGE}/share/hyprtools/remind/remind.rasi"
+          test -f "${PACKAGE}/share/hyprtools/systemd/remind.service"
+
+          echo "Package verification successful."
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          PACKAGE="dist/${PACKAGE_NAME}"
+
+          (
+            cd "$PACKAGE"
+            find . -type f ! -name SHA256SUMS -print0 |
+              sort -z |
+              xargs -0 sha256sum > SHA256SUMS
+          )
+
+      - name: Create release archive
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          tar -czf "dist/${PACKAGE_NAME}.tar.gz" \
+            -C dist \
+            "${PACKAGE_NAME}"
+
+      - name: Generate release checksums
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cd dist
+
+          sha256sum \
+            "${PACKAGE_NAME}.tar.gz" \
+            rofi-search-linux-x86_64-gnu \
+            brightness-control-linux-x86_64-gnu \
+            remind-linux-x86_64-gnu \
+            remind-daemon-linux-x86_64-gnu \
+            > SHA256SUMS
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
@@ -93,6 +243,8 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
+            dist/${{ env.PACKAGE_NAME }}.tar.gz
+            dist/SHA256SUMS
             dist/rofi-search-linux-x86_64-gnu
             dist/brightness-control-linux-x86_64-gnu
             dist/remind-linux-x86_64-gnu
